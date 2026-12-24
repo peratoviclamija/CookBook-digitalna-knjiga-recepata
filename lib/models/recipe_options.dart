@@ -9,4 +9,5 @@ const List<String> recipeUnits = [
   'kašika',
   'kašičica',
   'šolja',
+  'prstohvat',
 ];

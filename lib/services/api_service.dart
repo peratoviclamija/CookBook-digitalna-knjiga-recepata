@@ -78,10 +78,16 @@ class ApiService {
     for (var i = 1; i <= 20; i++) {
       final name = (meal['strIngredient$i'] as String?)?.trim() ?? '';
       if (name.isEmpty) continue;
+      final lowerName = name.toLowerCase();
       final measure = (meal['strMeasure$i'] as String?) ?? '';
-      final (quantity, unit) = _parseMeasure(measure);
+      final (parsedQuantity, parsedUnit) = _parseMeasure(measure);
+      final (quantity, unit) = _adjustUnit(
+        lowerName,
+        parsedQuantity,
+        parsedUnit,
+      );
       ingredients.add(
-        Ingredient(name: name.toLowerCase(), quantity: quantity, unit: unit),
+        Ingredient(name: lowerName, quantity: quantity, unit: unit),
       );
     }
 
@@ -116,10 +122,14 @@ class ApiService {
   static const Map<String, String> _units = {
     'g': 'g',
     'gr': 'g',
+    'gm': 'g',
+    'gms': 'g',
     'gram': 'g',
     'grams': 'g',
     'kg': 'kg',
+    'kgs': 'kg',
     'kilogram': 'kg',
+    'kilograms': 'kg',
     'ml': 'ml',
     'millilitre': 'ml',
     'milliliter': 'ml',
@@ -127,24 +137,130 @@ class ApiService {
     'milliliters': 'ml',
     'l': 'l',
     'litre': 'l',
+    'litres': 'l',
     'liter': 'l',
+    'liters': 'l',
     'tbsp': 'kašika',
+    'tbsps': 'kašika',
     'tbs': 'kašika',
+    'tbl': 'kašika',
+    'tbls': 'kašika',
+    'tblsp': 'kašika',
     'tablespoon': 'kašika',
     'tablespoons': 'kašika',
     'tsp': 'kašičica',
+    'tsps': 'kašičica',
+    'tspn': 'kašičica',
     'teaspoon': 'kašičica',
     'teaspoons': 'kašičica',
     'cup': 'šolja',
     'cups': 'šolja',
+    'pinch': 'prstohvat',
+    'dash': 'prstohvat',
+    'handful': 'šaka',
+    'bunch': 'vezica',
   };
+
+  static const Map<String, double> _pieceWeights = {
+    'chicken breast': 200,
+    'chicken thigh': 150,
+    'chicken leg': 250,
+    'drumstick': 120,
+    'chicken wing': 80,
+    'chicken': 1200,
+    'salmon': 150,
+    'cod': 150,
+    'fish': 150,
+    'steak': 250,
+    'sausage': 80,
+    'bacon': 30,
+    'beef': 500,
+    'lamb': 500,
+    'pork': 500,
+    'cheese': 100,
+  };
+
+  static const List<String> _nonMeatWords = [
+    'stock',
+    'broth',
+    'cube',
+    'powder',
+    'sauce',
+    'flavour',
+    'flavor',
+  ];
+
+  static const List<String> _seasonings = [
+    'salt',
+    'black pepper',
+    'white pepper',
+    'cinnamon',
+    'cumin',
+    'coriander',
+    'turmeric',
+    'paprika',
+    'cardamom',
+    'nutmeg',
+    'oregano',
+    'thyme',
+    'rosemary',
+    'masala',
+    'cayenne',
+    'fennel',
+    'fenugreek',
+    'saffron',
+    'allspice',
+    'powder',
+    'seeds',
+  ];
+
+  static const List<String> _spoonItems = [
+    'oil',
+    'sauce',
+    'vinegar',
+    'honey',
+    'syrup',
+    'paste',
+    'puree',
+    'mustard',
+    'ketchup',
+    'butter',
+    'mayonnaise',
+  ];
+
+  static const List<String> _cupItems = [
+    'water',
+    'milk',
+    'cream',
+    'stock',
+    'juice',
+    'wine',
+    'broth',
+    'yogurt',
+    'yoghurt',
+    'flour',
+    'sugar',
+    'rice',
+    'oats',
+    'lentils',
+    'pasta',
+    'noodles',
+    'chickpeas',
+    'beans',
+  ];
 
   (double, String) _parseMeasure(String raw) {
     final text = raw.trim().toLowerCase();
     final match = RegExp(
       r'^(\d+\s+\d+/\d+|\d+/\d+|\d+(?:[.,]\d+)?)\s*([a-z]+)?',
     ).firstMatch(text);
-    if (match == null) return (1.0, 'kom');
+
+    if (match == null) {
+      if (text.contains('pinch') || text.contains('dash')) {
+        return (1.0, 'prstohvat');
+      }
+      return (0.0, 'po ukusu');
+    }
 
     final quantity = _parseNumber(match.group(1)!);
     final word = match.group(2) ?? '';
@@ -154,6 +270,9 @@ class ApiService {
     }
     if (word == 'lb' || word == 'lbs' || word == 'pound' || word == 'pounds') {
       return ((quantity * 453.6).roundToDouble(), 'g');
+    }
+    if (word == 'cl') {
+      return (quantity * 10, 'ml');
     }
     return (quantity, _units[word] ?? 'kom');
   }
@@ -169,5 +288,41 @@ class ApiService {
       }
     }
     return total;
+  }
+
+  bool _hasWord(String text, String keyword) {
+    return RegExp('\\b${RegExp.escape(keyword)}(s|es)?\\b').hasMatch(text);
+  }
+
+  bool _hasAny(String text, List<String> keywords) {
+    for (final keyword in keywords) {
+      if (_hasWord(text, keyword)) return true;
+    }
+    return false;
+  }
+
+  bool _isSeasoning(String name) {
+    if (_hasAny(name, ['fresh', 'leaf', 'leave'])) return false;
+    if (name == 'pepper') return true;
+    return _hasAny(name, _seasonings);
+  }
+
+  (double, String) _adjustUnit(String name, double quantity, String unit) {
+    if (unit != 'kom') return (quantity, unit);
+
+    if (!_hasAny(name, _nonMeatWords)) {
+      for (final entry in _pieceWeights.entries) {
+        if (_hasWord(name, entry.key)) {
+          final grams = (quantity * entry.value).roundToDouble();
+          if (grams >= 1000) return (grams / 1000, 'kg');
+          return (grams, 'g');
+        }
+      }
+    }
+
+    if (_isSeasoning(name)) return (quantity, 'kašičica');
+    if (_hasAny(name, _spoonItems)) return (quantity, 'kašika');
+    if (_hasAny(name, _cupItems)) return (quantity, 'šolja');
+    return (quantity, 'kom');
   }
 }

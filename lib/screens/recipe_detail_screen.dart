@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 
 import '../models/recipe.dart';
+import '../services/api_service.dart';
 import '../services/database_helper.dart';
+import '../services/recipes_notifier.dart';
 import '../utils/formatters.dart';
 import '../widgets/recipe_card.dart';
 
@@ -15,33 +17,50 @@ class RecipeDetailScreen extends StatefulWidget {
 }
 
 class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
+  late Recipe _recipe;
   late bool _isFavorite;
+  bool _saving = false;
 
   @override
   void initState() {
     super.initState();
+    _recipe = widget.recipe;
     _isFavorite = widget.recipe.isFavorite;
   }
 
+  void _showMessage(String text) {
+    ScaffoldMessenger.of(context).hideCurrentSnackBar();
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(text), duration: const Duration(seconds: 2)),
+    );
+  }
+
   Future<void> _toggleFavorite() async {
-    final id = widget.recipe.id;
+    final id = _recipe.id;
     if (id == null) return;
     final value = !_isFavorite;
     await DatabaseHelper.instance.setFavorite(id, value);
     if (!mounted) return;
     setState(() => _isFavorite = value);
-    ScaffoldMessenger.of(context).hideCurrentSnackBar();
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(value ? 'Dodano u omiljene' : 'Uklonjeno iz omiljenih'),
-        duration: const Duration(seconds: 1),
-      ),
-    );
+    _showMessage(value ? 'Dodano u omiljene' : 'Uklonjeno iz omiljenih');
+  }
+
+  Future<void> _saveOffline() async {
+    setState(() => _saving = true);
+    final saved = await ApiService().saveRecipeLocally(_recipe);
+    notifyRecipesChanged();
+    if (!mounted) return;
+    setState(() {
+      _recipe = saved;
+      _isFavorite = saved.isFavorite;
+      _saving = false;
+    });
+    _showMessage('Recept je spremljen i dostupan offline');
   }
 
   @override
   Widget build(BuildContext context) {
-    final recipe = widget.recipe;
+    final recipe = _recipe;
     final scheme = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
 
@@ -58,6 +77,18 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
             ),
         ],
       ),
+      bottomNavigationBar: recipe.id == null
+          ? SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+          child: FilledButton.icon(
+            onPressed: _saving ? null : _saveOffline,
+            icon: const Icon(Icons.download),
+            label: Text(_saving ? 'Spremanje...' : 'Spremi za offline'),
+          ),
+        ),
+      )
+          : null,
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
@@ -181,7 +212,10 @@ class _IngredientList extends StatelessWidget {
                 children: [
                   Expanded(child: Text(capitalize(recipe.ingredients[i].name))),
                   Text(
-                    '${formatQuantity(recipe.ingredients[i].quantity)} ${recipe.ingredients[i].unit}',
+                    formatAmount(
+                      recipe.ingredients[i].quantity,
+                      recipe.ingredients[i].unit,
+                    ),
                     style: const TextStyle(fontWeight: FontWeight.w600),
                   ),
                 ],
