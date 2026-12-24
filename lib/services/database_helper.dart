@@ -3,6 +3,7 @@ import 'package:sqflite/sqflite.dart';
 
 import '../models/ingredient.dart';
 import '../models/recipe.dart';
+import 'seed_data.dart';
 
 class DatabaseHelper {
   DatabaseHelper._internal();
@@ -72,6 +73,21 @@ class DatabaseHelper {
         is_bought INTEGER NOT NULL DEFAULT 0
       )
     ''');
+
+    await _seed(db);
+  }
+
+  /// Početni lokalni recepti, unose se samo pri prvom kreiranju baze.
+  Future<void> _seed(Database db) async {
+    for (final recipe in seedRecipes) {
+      final id = await db.insert('Recepti', recipe.toMap()..remove('id'));
+      for (final ing in recipe.ingredients) {
+        await db.insert(
+          'Sastojci',
+          ing.copyWith(recipeId: id).toMap()..remove('id'),
+        );
+      }
+    }
   }
 
   // ---------- Recepti ----------
