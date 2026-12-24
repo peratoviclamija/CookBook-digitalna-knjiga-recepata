@@ -1,12 +1,8 @@
 import 'package:flutter/material.dart';
 import 'screens/home_shell.dart';
-import 'services/database_helper.dart';
 import 'theme/app_theme.dart';
 
-void main() async {
-  WidgetsFlutterBinding.ensureInitialized();
-  final count = await DatabaseHelper.instance.countRecipes();
-  debugPrint('Recepata u bazi: $count');
+void main() {
   runApp(const CookBookApp());
 }
 
