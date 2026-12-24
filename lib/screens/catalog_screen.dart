@@ -48,6 +48,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
     return Scaffold(
       appBar: AppBar(title: const Text('Katalog')),
       body: FutureBuilder<List<Recipe>>(
@@ -76,6 +77,9 @@ class _CatalogScreenState extends State<CatalogScreen> {
                 return RecipeCard(
                   recipe: recipe,
                   onTap: () => _openDetail(recipe),
+                  trailing: recipe.isFavorite
+                      ? Icon(Icons.favorite, color: scheme.primary)
+                      : null,
                 );
               },
             ),
