@@ -17,10 +17,20 @@ class CatalogScreen extends StatefulWidget {
 }
 
 class _CatalogScreenState extends State<CatalogScreen> {
+  static const List<String> _categories = [
+    'doručak',
+    'ručak',
+    'večera',
+    'desert',
+  ];
+  static const List<int> _maxTimes = [15, 30, 45, 60];
+
   late Future<List<Recipe>> _recipesFuture;
   final TextEditingController _searchController = TextEditingController();
   String _searchQuery = '';
   _SearchMode _searchMode = _SearchMode.byName;
+  String? _selectedCategory;
+  int? _selectedMaxTime;
 
   @override
   void initState() {
@@ -81,12 +91,21 @@ class _CatalogScreenState extends State<CatalogScreen> {
             return const Center(child: Text('Još nema recepata.'));
           }
 
+          // 1. Prvo primjenjujemo filtere kategorije i vremena (FR4)
+          final filteredByMeta = RecipeSearch.applyFilters(
+            recipes,
+            category: _selectedCategory,
+            maxPrepTime: _selectedMaxTime,
+          );
+
+          // 2. Zatim primjenjujemo pretragu po nazivu ili sastojcima (FR3)
           final isIngredientSearch =
               _searchMode == _SearchMode.byIngredients &&
                   _searchQuery.trim().isNotEmpty;
 
-          final List<RecipeSearchResult> results = _searchMode == _SearchMode.byName
-              ? RecipeSearch.filterByName(recipes, _searchQuery)
+          final List<RecipeSearchResult> results =
+          _searchMode == _SearchMode.byName
+              ? RecipeSearch.filterByName(filteredByMeta, _searchQuery)
               .map((r) => RecipeSearchResult(
             recipe: r,
             matchedCount: 0,
@@ -94,7 +113,10 @@ class _CatalogScreenState extends State<CatalogScreen> {
             matchPercentage: 0,
           ))
               .toList()
-              : RecipeSearch.searchByIngredients(recipes, _searchQuery);
+              : RecipeSearch.searchByIngredients(
+            filteredByMeta,
+            _searchQuery,
+          );
 
           return Column(
             children: [
@@ -145,13 +167,82 @@ class _CatalogScreenState extends State<CatalogScreen> {
                         setState(() => _searchQuery = value);
                       },
                     ),
+                    const SizedBox(height: 8),
+                    // Filter kategorije
+                    SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: Row(
+                        children: [
+                          FilterChip(
+                            label: const Text('Sve'),
+                            selected: _selectedCategory == null,
+                            onSelected: (_) {
+                              setState(() => _selectedCategory = null);
+                            },
+                          ),
+                          const SizedBox(width: 6),
+                          ..._categories.map(
+                                (cat) => Padding(
+                              padding: const EdgeInsets.only(right: 6),
+                              child: FilterChip(
+                                label: Text(
+                                  cat[0].toUpperCase() + cat.substring(1),
+                                ),
+                                selected: _selectedCategory == cat,
+                                onSelected: (selected) {
+                                  setState(() {
+                                    _selectedCategory = selected ? cat : null;
+                                  });
+                                },
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    // Filter maksimalnog vremena pripreme
+                    SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: Row(
+                        children: [
+                          const Padding(
+                            padding: EdgeInsets.only(right: 6),
+                            child: Icon(Icons.timer_outlined, size: 18),
+                          ),
+                          FilterChip(
+                            label: const Text('Bilo koje vrijeme'),
+                            selected: _selectedMaxTime == null,
+                            onSelected: (_) {
+                              setState(() => _selectedMaxTime = null);
+                            },
+                          ),
+                          const SizedBox(width: 6),
+                          ..._maxTimes.map(
+                                (minutes) => Padding(
+                              padding: const EdgeInsets.only(right: 6),
+                              child: FilterChip(
+                                label: Text('≤ $minutes min'),
+                                selected: _selectedMaxTime == minutes,
+                                onSelected: (selected) {
+                                  setState(() {
+                                    _selectedMaxTime =
+                                    selected ? minutes : null;
+                                  });
+                                },
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
                   ],
                 ),
               ),
               Expanded(
                 child: results.isEmpty
                     ? const Center(
-                  child: Text('Nema recepata koji odgovaraju pretrazi.'),
+                  child: Text('Nema recepata koji odgovaraju filterima.'),
                 )
                     : RefreshIndicator(
                   onRefresh: () async {
@@ -172,8 +263,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
                             fontWeight: FontWeight.bold,
                           ),
                         ),
-                        backgroundColor:
-                        scheme.primaryContainer,
+                        backgroundColor: scheme.primaryContainer,
                         visualDensity: VisualDensity.compact,
                       )
                           : (recipe.isFavorite

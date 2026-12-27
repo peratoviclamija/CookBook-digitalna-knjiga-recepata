@@ -15,6 +15,25 @@ class RecipeSearchResult {
 }
 
 class RecipeSearch {
+  /// Filtrira listu recepata prema kategoriji i maksimalnom vremenu pripreme.
+  static List<Recipe> applyFilters(
+      List<Recipe> recipes, {
+        String? category,
+        int? maxPrepTime,
+      }) {
+    return recipes.where((recipe) {
+      if (category != null &&
+          category.isNotEmpty &&
+          recipe.category.toLowerCase() != category.toLowerCase()) {
+        return false;
+      }
+      if (maxPrepTime != null && recipe.prepTime > maxPrepTime) {
+        return false;
+      }
+      return true;
+    }).toList();
+  }
+
   /// Filtrira listu recepata prema unesenom tekstu u nazivu (case-insensitive).
   static List<Recipe> filterByName(List<Recipe> recipes, String query) {
     final trimmed = query.trim().toLowerCase();
@@ -63,7 +82,8 @@ class RecipeSearch {
 
       int matched = 0;
       for (final term in searched) {
-        final hasMatch = recipeIngredientNames.any((name) => name.contains(term));
+        final hasMatch =
+        recipeIngredientNames.any((name) => name.contains(term));
         if (hasMatch) matched++;
       }
 
