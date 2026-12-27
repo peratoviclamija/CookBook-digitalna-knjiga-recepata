@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../models/recipe.dart';
 import '../services/database_helper.dart';
 import '../services/recipes_notifier.dart';
+import '../utils/recipe_search.dart';
 import '../widgets/recipe_card.dart';
 import 'recipe_detail_screen.dart';
 
@@ -15,6 +16,8 @@ class CatalogScreen extends StatefulWidget {
 
 class _CatalogScreenState extends State<CatalogScreen> {
   late Future<List<Recipe>> _recipesFuture;
+  final TextEditingController _searchController = TextEditingController();
+  String _searchQuery = '';
 
   @override
   void initState() {
@@ -26,6 +29,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
   @override
   void dispose() {
     recipesChanged.removeListener(_reload);
+    _searchController.dispose();
     super.dispose();
   }
 
@@ -64,25 +68,65 @@ class _CatalogScreenState extends State<CatalogScreen> {
           if (recipes.isEmpty) {
             return const Center(child: Text('Još nema recepata.'));
           }
-          return RefreshIndicator(
-            onRefresh: () async {
-              _reload();
-              await _recipesFuture;
-            },
-            child: ListView.builder(
-              padding: const EdgeInsets.all(12),
-              itemCount: recipes.length,
-              itemBuilder: (context, index) {
-                final recipe = recipes[index];
-                return RecipeCard(
-                  recipe: recipe,
-                  onTap: () => _openDetail(recipe),
-                  trailing: recipe.isFavorite
-                      ? Icon(Icons.favorite, color: scheme.primary)
-                      : null,
-                );
-              },
-            ),
+
+          final filteredRecipes =
+          RecipeSearch.filterByName(recipes, _searchQuery);
+
+          return Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(12, 12, 12, 4),
+                child: TextField(
+                  controller: _searchController,
+                  decoration: InputDecoration(
+                    hintText: 'Pretraži recepte po nazivu...',
+                    prefixIcon: const Icon(Icons.search),
+                    suffixIcon: _searchQuery.isNotEmpty
+                        ? IconButton(
+                      icon: const Icon(Icons.clear),
+                      onPressed: () {
+                        _searchController.clear();
+                        setState(() => _searchQuery = '');
+                      },
+                    )
+                        : null,
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    isDense: true,
+                  ),
+                  onChanged: (value) {
+                    setState(() => _searchQuery = value);
+                  },
+                ),
+              ),
+              Expanded(
+                child: filteredRecipes.isEmpty
+                    ? const Center(
+                  child: Text('Nema recepata koji odgovaraju pretrazi.'),
+                )
+                    : RefreshIndicator(
+                  onRefresh: () async {
+                    _reload();
+                    await _recipesFuture;
+                  },
+                  child: ListView.builder(
+                    padding: const EdgeInsets.all(12),
+                    itemCount: filteredRecipes.length,
+                    itemBuilder: (context, index) {
+                      final recipe = filteredRecipes[index];
+                      return RecipeCard(
+                        recipe: recipe,
+                        onTap: () => _openDetail(recipe),
+                        trailing: recipe.isFavorite
+                            ? Icon(Icons.favorite, color: scheme.primary)
+                            : null,
+                      );
+                    },
+                  ),
+                ),
+              ),
+            ],
           );
         },
       ),
