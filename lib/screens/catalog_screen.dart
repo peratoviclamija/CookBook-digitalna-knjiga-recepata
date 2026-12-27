@@ -7,6 +7,8 @@ import '../utils/recipe_search.dart';
 import '../widgets/recipe_card.dart';
 import 'recipe_detail_screen.dart';
 
+enum _SearchMode { byName, byIngredients }
+
 class CatalogScreen extends StatefulWidget {
   const CatalogScreen({super.key});
 
@@ -18,6 +20,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
   late Future<List<Recipe>> _recipesFuture;
   final TextEditingController _searchController = TextEditingController();
   String _searchQuery = '';
+  _SearchMode _searchMode = _SearchMode.byName;
 
   @override
   void initState() {
@@ -50,6 +53,15 @@ class _CatalogScreenState extends State<CatalogScreen> {
     if (mounted) _reload();
   }
 
+  void _switchMode(_SearchMode mode) {
+    if (_searchMode == mode) return;
+    setState(() {
+      _searchMode = mode;
+      _searchController.clear();
+      _searchQuery = '';
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
@@ -69,39 +81,75 @@ class _CatalogScreenState extends State<CatalogScreen> {
             return const Center(child: Text('Još nema recepata.'));
           }
 
-          final filteredRecipes =
-          RecipeSearch.filterByName(recipes, _searchQuery);
+          final isIngredientSearch =
+              _searchMode == _SearchMode.byIngredients &&
+                  _searchQuery.trim().isNotEmpty;
+
+          final List<RecipeSearchResult> results = _searchMode == _SearchMode.byName
+              ? RecipeSearch.filterByName(recipes, _searchQuery)
+              .map((r) => RecipeSearchResult(
+            recipe: r,
+            matchedCount: 0,
+            totalSearched: 0,
+            matchPercentage: 0,
+          ))
+              .toList()
+              : RecipeSearch.searchByIngredients(recipes, _searchQuery);
 
           return Column(
             children: [
               Padding(
                 padding: const EdgeInsets.fromLTRB(12, 12, 12, 4),
-                child: TextField(
-                  controller: _searchController,
-                  decoration: InputDecoration(
-                    hintText: 'Pretraži recepte po nazivu...',
-                    prefixIcon: const Icon(Icons.search),
-                    suffixIcon: _searchQuery.isNotEmpty
-                        ? IconButton(
-                      icon: const Icon(Icons.clear),
-                      onPressed: () {
-                        _searchController.clear();
-                        setState(() => _searchQuery = '');
-                      },
-                    )
-                        : null,
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        ChoiceChip(
+                          label: const Text('Po nazivu'),
+                          selected: _searchMode == _SearchMode.byName,
+                          onSelected: (_) => _switchMode(_SearchMode.byName),
+                        ),
+                        const SizedBox(width: 8),
+                        ChoiceChip(
+                          label: const Text('Po sastojcima'),
+                          selected: _searchMode == _SearchMode.byIngredients,
+                          onSelected: (_) =>
+                              _switchMode(_SearchMode.byIngredients),
+                        ),
+                      ],
                     ),
-                    isDense: true,
-                  ),
-                  onChanged: (value) {
-                    setState(() => _searchQuery = value);
-                  },
+                    const SizedBox(height: 8),
+                    TextField(
+                      controller: _searchController,
+                      decoration: InputDecoration(
+                        hintText: _searchMode == _SearchMode.byName
+                            ? 'Pretraži recepte po nazivu...'
+                            : 'Unesi sastojke (npr. jaja, brašno, mlijeko)',
+                        prefixIcon: const Icon(Icons.search),
+                        suffixIcon: _searchQuery.isNotEmpty
+                            ? IconButton(
+                          icon: const Icon(Icons.clear),
+                          onPressed: () {
+                            _searchController.clear();
+                            setState(() => _searchQuery = '');
+                          },
+                        )
+                            : null,
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        isDense: true,
+                      ),
+                      onChanged: (value) {
+                        setState(() => _searchQuery = value);
+                      },
+                    ),
+                  ],
                 ),
               ),
               Expanded(
-                child: filteredRecipes.isEmpty
+                child: results.isEmpty
                     ? const Center(
                   child: Text('Nema recepata koji odgovaraju pretrazi.'),
                 )
@@ -112,15 +160,33 @@ class _CatalogScreenState extends State<CatalogScreen> {
                   },
                   child: ListView.builder(
                     padding: const EdgeInsets.all(12),
-                    itemCount: filteredRecipes.length,
+                    itemCount: results.length,
                     itemBuilder: (context, index) {
-                      final recipe = filteredRecipes[index];
+                      final item = results[index];
+                      final recipe = item.recipe;
+                      final Widget? trailing = isIngredientSearch
+                          ? Chip(
+                        label: Text(
+                          '${item.matchPercentage.round()}%',
+                          style: const TextStyle(
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                        backgroundColor:
+                        scheme.primaryContainer,
+                        visualDensity: VisualDensity.compact,
+                      )
+                          : (recipe.isFavorite
+                          ? Icon(
+                        Icons.favorite,
+                        color: scheme.primary,
+                      )
+                          : null);
+
                       return RecipeCard(
                         recipe: recipe,
                         onTap: () => _openDetail(recipe),
-                        trailing: recipe.isFavorite
-                            ? Icon(Icons.favorite, color: scheme.primary)
-                            : null,
+                        trailing: trailing,
                       );
                     },
                   ),
