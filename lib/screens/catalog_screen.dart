@@ -6,6 +6,7 @@ import '../services/recipes_notifier.dart';
 import '../utils/recipe_search.dart';
 import '../widgets/recipe_card.dart';
 import 'recipe_detail_screen.dart';
+import 'recipe_form_screen.dart';
 
 enum _SearchMode { byName, byIngredients }
 
@@ -63,6 +64,24 @@ class _CatalogScreenState extends State<CatalogScreen> {
     if (mounted) _reload();
   }
 
+  Future<void> _addRecipe() async {
+    final newRecipe = await Navigator.of(context).push<Recipe>(
+      MaterialPageRoute(builder: (_) => const RecipeFormScreen()),
+    );
+    if (newRecipe == null) return;
+
+    await DatabaseHelper.instance.insertRecipe(newRecipe);
+    notifyRecipesChanged();
+    if (!mounted) return;
+    _reload();
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('Recept je uspješno dodan'),
+        duration: Duration(seconds: 2),
+      ),
+    );
+  }
+
   void _switchMode(_SearchMode mode) {
     if (_searchMode == mode) return;
     setState(() {
@@ -77,6 +96,11 @@ class _CatalogScreenState extends State<CatalogScreen> {
     final scheme = Theme.of(context).colorScheme;
     return Scaffold(
       appBar: AppBar(title: const Text('Katalog')),
+      floatingActionButton: FloatingActionButton(
+        onPressed: _addRecipe,
+        tooltip: 'Dodaj novi recept',
+        child: const Icon(Icons.add),
+      ),
       body: FutureBuilder<List<Recipe>>(
         future: _recipesFuture,
         builder: (context, snapshot) {
@@ -250,7 +274,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
                     await _recipesFuture;
                   },
                   child: ListView.builder(
-                    padding: const EdgeInsets.all(12),
+                    padding: const EdgeInsets.fromLTRB(12, 12, 12, 80),
                     itemCount: results.length,
                     itemBuilder: (context, index) {
                       final item = results[index];

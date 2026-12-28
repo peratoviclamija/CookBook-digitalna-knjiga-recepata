@@ -6,6 +6,7 @@ import '../services/database_helper.dart';
 import '../services/recipes_notifier.dart';
 import '../utils/formatters.dart';
 import '../widgets/recipe_card.dart';
+import 'recipe_form_screen.dart';
 
 class RecipeDetailScreen extends StatefulWidget {
   final Recipe recipe;
@@ -45,6 +46,57 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
     _showMessage(value ? 'Dodano u omiljene' : 'Uklonjeno iz omiljenih');
   }
 
+  Future<void> _editRecipe() async {
+    final updated = await Navigator.of(context).push<Recipe>(
+      MaterialPageRoute(
+        builder: (_) => RecipeFormScreen(recipe: _recipe),
+      ),
+    );
+    if (updated == null) return;
+
+    await DatabaseHelper.instance.updateRecipe(updated);
+    notifyRecipesChanged();
+    if (!mounted) return;
+    setState(() {
+      _recipe = updated;
+      _isFavorite = updated.isFavorite;
+    });
+    _showMessage('Recept je uspješno izmijenjen');
+  }
+
+  Future<void> _deleteRecipe() async {
+    final id = _recipe.id;
+    if (id == null) return;
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Brisanje recepta'),
+        content: Text(
+          'Da li ste sigurni da želite obrisati recept "${_recipe.name}"?',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Otkaži'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            style: FilledButton.styleFrom(backgroundColor: Colors.red),
+            child: const Text('Obriši'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed != true) return;
+
+    await DatabaseHelper.instance.deleteRecipe(id);
+    notifyRecipesChanged();
+    if (!mounted) return;
+    Navigator.of(context).pop();
+  }
+
   Future<void> _saveOffline() async {
     setState(() => _saving = true);
     final saved = await ApiService().saveRecipeLocally(_recipe);
@@ -68,13 +120,24 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
       appBar: AppBar(
         title: Text(recipe.name),
         actions: [
-          if (recipe.id != null)
+          if (recipe.id != null) ...[
             IconButton(
               tooltip: _isFavorite ? 'Ukloni iz omiljenih' : 'Dodaj u omiljene',
               color: scheme.primary,
               icon: Icon(_isFavorite ? Icons.favorite : Icons.favorite_border),
               onPressed: _toggleFavorite,
             ),
+            IconButton(
+              tooltip: 'Izmijeni recept',
+              icon: const Icon(Icons.edit_outlined),
+              onPressed: _editRecipe,
+            ),
+            IconButton(
+              tooltip: 'Obriši recept',
+              icon: const Icon(Icons.delete_outline),
+              onPressed: _deleteRecipe,
+            ),
+          ],
         ],
       ),
       bottomNavigationBar: recipe.id == null
