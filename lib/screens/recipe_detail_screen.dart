@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 
+import '../models/ingredient.dart';
 import '../models/recipe.dart';
 import '../services/api_service.dart';
 import '../services/database_helper.dart';
 import '../services/recipes_notifier.dart';
 import '../utils/formatters.dart';
+import '../utils/portion_scaler.dart';
 import '../widgets/recipe_card.dart';
 import 'recipe_form_screen.dart';
 
@@ -20,6 +22,7 @@ class RecipeDetailScreen extends StatefulWidget {
 class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
   late Recipe _recipe;
   late bool _isFavorite;
+  late int _desiredServings;
   bool _saving = false;
 
   @override
@@ -27,6 +30,7 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
     super.initState();
     _recipe = widget.recipe;
     _isFavorite = widget.recipe.isFavorite;
+    _desiredServings = widget.recipe.servings > 0 ? widget.recipe.servings : 1;
   }
 
   void _showMessage(String text) {
@@ -34,6 +38,18 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text(text), duration: const Duration(seconds: 2)),
     );
+  }
+
+  void _changeServings(int delta) {
+    final next = _desiredServings + delta;
+    if (next < 1 || next > 99) return;
+    setState(() => _desiredServings = next);
+  }
+
+  void _resetServings() {
+    setState(() {
+      _desiredServings = _recipe.servings > 0 ? _recipe.servings : 1;
+    });
   }
 
   Future<void> _toggleFavorite() async {
@@ -60,6 +76,7 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
     setState(() {
       _recipe = updated;
       _isFavorite = updated.isFavorite;
+      _desiredServings = updated.servings > 0 ? updated.servings : 1;
     });
     _showMessage('Recept je uspješno izmijenjen');
   }
@@ -105,6 +122,7 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
     setState(() {
       _recipe = saved;
       _isFavorite = saved.isFavorite;
+      _desiredServings = saved.servings > 0 ? saved.servings : 1;
       _saving = false;
     });
     _showMessage('Recept je spremljen i dostupan offline');
@@ -115,6 +133,12 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
     final recipe = _recipe;
     final scheme = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
+    final scaledIngredients = PortionScaler.scaleIngredients(
+      ingredients: recipe.ingredients,
+      originalServings: recipe.servings,
+      desiredServings: _desiredServings,
+    );
+    final isScaled = _desiredServings != recipe.servings;
 
     return Scaffold(
       appBar: AppBar(
@@ -171,14 +195,23 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
               ),
               _InfoChip(
                 icon: Icons.people_outline,
-                label: 'Porcije: ${recipe.servings}',
+                label: 'Porcije: $_desiredServings',
               ),
             ],
+          ),
+          const SizedBox(height: 16),
+          _PortionScalerCard(
+            originalServings: recipe.servings,
+            desiredServings: _desiredServings,
+            isScaled: isScaled,
+            onDecrement: () => _changeServings(-1),
+            onIncrement: () => _changeServings(1),
+            onReset: _resetServings,
           ),
           const SizedBox(height: 24),
           Text('Sastojci', style: textTheme.titleLarge),
           const SizedBox(height: 8),
-          _IngredientList(recipe: recipe),
+          _IngredientList(ingredients: scaledIngredients),
           const SizedBox(height: 24),
           Text('Priprema', style: textTheme.titleLarge),
           const SizedBox(height: 8),
@@ -249,14 +282,96 @@ class _InfoChip extends StatelessWidget {
   }
 }
 
-class _IngredientList extends StatelessWidget {
-  final Recipe recipe;
+class _PortionScalerCard extends StatelessWidget {
+  final int originalServings;
+  final int desiredServings;
+  final bool isScaled;
+  final VoidCallback onDecrement;
+  final VoidCallback onIncrement;
+  final VoidCallback onReset;
 
-  const _IngredientList({required this.recipe});
+  const _PortionScalerCard({
+    required this.originalServings,
+    required this.desiredServings,
+    required this.isScaled,
+    required this.onDecrement,
+    required this.onIncrement,
+    required this.onReset,
+  });
 
   @override
   Widget build(BuildContext context) {
-    if (recipe.ingredients.isEmpty) {
+    final scheme = Theme.of(context).colorScheme;
+    final textTheme = Theme.of(context).textTheme;
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      decoration: BoxDecoration(
+        color: scheme.secondary.withValues(alpha: 0.2),
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Prilagodi porcije',
+                  style: textTheme.titleSmall?.copyWith(
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                if (isScaled)
+                  Text(
+                    'Original: $originalServings',
+                    style: textTheme.bodySmall?.copyWith(
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          if (isScaled)
+            TextButton(
+              onPressed: onReset,
+              child: const Text('Resetuj'),
+            ),
+          IconButton.outlined(
+            onPressed: desiredServings > 1 ? onDecrement : null,
+            icon: const Icon(Icons.remove),
+            tooltip: 'Smanji broj porcija',
+            visualDensity: VisualDensity.compact,
+          ),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            child: Text(
+              '$desiredServings',
+              style: textTheme.titleMedium?.copyWith(
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+          ),
+          IconButton.outlined(
+            onPressed: desiredServings < 99 ? onIncrement : null,
+            icon: const Icon(Icons.add),
+            tooltip: 'Povećaj broj porcija',
+            visualDensity: VisualDensity.compact,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _IngredientList extends StatelessWidget {
+  final List<Ingredient> ingredients;
+
+  const _IngredientList({required this.ingredients});
+
+  @override
+  Widget build(BuildContext context) {
+    if (ingredients.isEmpty) {
       return const Text('Nema unesenih sastojaka.');
     }
     final scheme = Theme.of(context).colorScheme;
@@ -268,23 +383,23 @@ class _IngredientList extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
       child: Column(
         children: [
-          for (var i = 0; i < recipe.ingredients.length; i++) ...[
+          for (var i = 0; i < ingredients.length; i++) ...[
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 10),
               child: Row(
                 children: [
-                  Expanded(child: Text(capitalize(recipe.ingredients[i].name))),
+                  Expanded(child: Text(capitalize(ingredients[i].name))),
                   Text(
                     formatAmount(
-                      recipe.ingredients[i].quantity,
-                      recipe.ingredients[i].unit,
+                      ingredients[i].quantity,
+                      ingredients[i].unit,
                     ),
                     style: const TextStyle(fontWeight: FontWeight.w600),
                   ),
                 ],
               ),
             ),
-            if (i < recipe.ingredients.length - 1) const Divider(height: 1),
+            if (i < ingredients.length - 1) const Divider(height: 1),
           ],
         ],
       ),
